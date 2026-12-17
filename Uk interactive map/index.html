@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>A Taste of Britain — Interactive Food Map</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Georgia', 'Times New Roman', serif;
+            background-color: #f5f1ea;
+            color: #2c2416;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .page-header {
+            text-align: center;
+            padding: 30px 20px 10px;
+            max-width: 900px;
+        }
+        .page-header .tagline {
+            font-family: 'Segoe UI', sans-serif;
+            font-size: 12px;
+            letter-spacing: 3px;
+            color: #a0522d;
+            text-transform: uppercase;
+            margin-bottom: 8px;
+        }
+        .page-header h1 {
+            font-size: 42px;
+            color: #1a2e1a;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+        .page-header .subtitle {
+            font-family: 'Segoe UI', sans-serif;
+            font-size: 14px;
+            color: #666;
+        }
+
+        .map-wrapper {
+            position: relative;
+            width: 90%;
+            max-width: 900px;
+            margin: 20px auto;
+            background: #e8f0f2;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+        }
+        .map-bg { width: 100%; display: block; }
+
+        .city-label {
+            position: absolute;
+            font-family: 'Segoe UI', sans-serif;
+            font-size: 11px;
+            color: #2c3e50;
+            font-weight: 600;
+            pointer-events: none;
+            text-shadow: 0 0 3px rgba(255,255,255,0.9);
+        }
+        .city-label::before {
+            content: '';
+            display: inline-block;
+            width: 6px; height: 6px;
+            background: #2c3e50;
+            border-radius: 50%;
+            margin-right: 4px;
+            vertical-align: middle;
+        }
+        #label-glasgow { top: 22%; left: 44%; }
+        #label-liverpool { top: 43%; left: 42%; }
+        #label-birmingham { top: 54%; left: 52%; }
+        #label-london { top: 65%; left: 56%; }
+
+        .sea-label {
+            position: absolute;
+            font-family: 'Georgia', serif;
+            font-size: 13px;
+            font-style: italic;
+            color: #5a7a8a;
+            pointer-events: none;
+        }
+        #sea-north { top: 30%; left: 72%; }
+        #sea-atlantic { top: 55%; left: 8%; }
+        #sea-irish { top: 48%; left: 30%; }
+        #sea-channel { top: 82%; left: 45%; }
+
+        .hotspot {
+            position: absolute;
+            width: 60px; height: 60px;
+            background: #fff;
+            border-radius: 50%;
+            cursor: pointer;
+            transform: translate(-50%, -50%);
+            transition: transform 0.2s, box-shadow 0.2s;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.2);
+            border: 2px solid #fff;
+            overflow: hidden;
+            z-index: 10;
+        }
+        .hotspot:hover {
+            transform: translate(-50%, -50%) scale(1.15);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+        .hotspot img { width: 100%; height: 100%; object-fit: cover; }
+        .fallback-emoji { display: none; font-size: 28px; }
+
+        /* Координаты иконок */
+        #spot-glasgow-pasta     { top: 26%; left: 40%; }
+        #spot-liverpool-chinese { top: 46%; left: 38%; }
+        #spot-birmingham-tikka  { top: 56%; left: 48%; }
+        #spot-london-kebab      { top: 64%; left: 56%; }
+        #spot-london-fish       { top: 67%; left: 54%; }
+        #spot-brixton-jerk      { top: 72%; left: 56%; }
+
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+            padding: 20px;
+            max-width: 900px;
+            margin: 0 auto 30px;
+        }
+        .legend-btn {
+            font-family: 'Segoe UI', sans-serif;
+            font-size: 13px;
+            padding: 8px 16px;
+            background: #fff;
+            border: 1px solid #ddd;
+            border-radius: 20px;
+            cursor: pointer;
+            transition: all 0.2s;
+            color: #333;
+        }
+        .legend-btn:hover {
+            background: #a0522d;
+            color: #fff;
+            border-color: #a0522d;
+        }
+
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            backdrop-filter: blur(2px);
+        }
+        .modal-content {
+            background: #fff;
+            width: 90%;
+            max-width: 500px;
+            max-height: 90vh;
+            border-radius: 12px;
+            overflow-y: auto;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            animation: slideUp 0.3s ease-out;
+        }
+        @keyframes slideUp {
+            from { transform: translateY(30px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .modal-header {
+            padding: 20px 25px 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+        .modal-header h2 {
+            font-size: 24px;
+            color: #1a2e1a;
+            margin: 0;
+        }
+        .close-btn {
+            background: none;
+            border: 1px solid #ddd;
+            border-radius: 50%;
+            width: 32px; height: 32px;
+            font-size: 18px;
+            cursor: pointer;
+            color: #666;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+        .close-btn:hover { background: #f0f0f0; color: #333; }
+        
+        .modal-image {
+            width: 100%;
+            max-height: 250px;
+            object-fit: contain;
+            background: #f9f6f0;
+            padding: 20px;
+        }
+        .modal-body { padding: 20px 25px 30px; }
+        
+        .badge {
+            display: inline-block;
+            background: #a0522d;
+            color: #fff;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-family: 'Segoe UI', sans-serif;
+            font-size: 12px;
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+        .modal-subtitle {
+            font-family: 'Segoe UI', sans-serif;
+            font-size: 14px;
+            color: #666;
+            margin-bottom: 15px;
+        }
+        .audio-controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .audio-btn {
+            font-family: 'Segoe UI', sans-serif;
+            font-size: 13px;
+            padding: 8px 16px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            cursor: pointer;
+            background: #fff;
+            color: #333;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .audio-btn.primary {
+            background: #a0522d;
+            color: #fff;
+            border-color: #a0522d;
+        }
+        .audio-btn:hover { opacity: 0.85; }
+        .audio-hint {
+            font-family: 'Segoe UI', sans-serif;
+            font-size: 12px;
+            color: #999;
+            margin-bottom: 20px;
+        }
+        .modal-body h3 {
+            font-size: 16px;
+            color: #a0522d;
+            margin: 20px 0 10px;
+            font-family: 'Georgia', serif;
+        }
+        .modal-body h3:first-of-type { margin-top: 0; }
+        .modal-body p {
+            font-family: 'Segoe UI', sans-serif;
+            font-size: 14px;
+            line-height: 1.6;
+            color: #444;
+            margin-bottom: 10px;
+        }
+        .modal-body ol {
+            padding-left: 20px;
+            font-family: 'Segoe UI', sans-serif;
+            font-size: 14px;
+            line-height: 1.6;
+            color: #444;
+        }
+        .modal-body ol li { margin-bottom: 6px; }
+    </style>
+</head>
+<body>
+
+    <div class="page-header">
+        <div class="tagline">FOOD • CULTURE • ENGLISH</div>
+        <h1>A Taste of Britain</h1>
+        <p class="subtitle">Click on a dish image on the map to discover its story, origin and recipe.</p>
+    </div>
+
+    <div class="map-wrapper">
+        <img src="uk_map.png" alt="Map of the UK" class="map-bg"
+             onerror="this.style.display='none'; document.querySelector('.map-wrapper').style.background='#cce5ff';">
+
+        <div class="city-label" id="label-glasgow">Glasgow</div>
+        <div class="city-label" id="label-liverpool">Liverpool</div>
+        <div class="city-label" id="label-birmingham">Birmingham</div>
+        <div class="city-label" id="label-london">London</div>
+
+        <div class="sea-label" id="sea-north">North Sea</div>
+        <div class="sea-label" id="sea-atlantic">Atlantic Ocean</div>
+        <div class="sea-label" id="sea-irish">Irish Sea</div>
+        <div class="sea-label" id="sea-channel">English Channel</div>
+
+        <!-- 1. Spaghetti Bolognese — Glasgow (Italian migrants) -->
+        <button class="hotspot" id="spot-glasgow-pasta" onclick="openModal('pasta')" aria-label="Spaghetti Bolognese">
+            <img src="icon_pasta.png" alt="🍝" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+            <span class="fallback-emoji">🍝</span>
+        </button>
+
+        <!-- 2. Sweet and Sour Pork — Liverpool -->
+        <button class="hotspot" id="spot-liverpool-chinese" onclick="openModal('chinese')" aria-label="Sweet and Sour Pork">
+            <img src="icon_pork.png" alt="🥡" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+            <span class="fallback-emoji">🥡</span>
+        </button>
+
+        <!-- 3. Chicken Tikka Masala — Birmingham -->
+        <button class="hotspot" id="spot-birmingham-tikka" onclick="openModal('tikka')" aria-label="Chicken Tikka Masala">
+            <img src="icon_curry.png" alt="🍛" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+            <span class="fallback-emoji">🍛</span>
+        </button>
+
+        <!-- 4. Doner Kebab — London -->
+        <button class="hotspot" id="spot-london-kebab" onclick="openModal('kebab')" aria-label="Doner Kebab">
+            <img src="icon_kebab.png" alt="🌯" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+            <span class="fallback-emoji">🌯</span>
+        </button>
+
+        <!-- 5. Fish and Chips — London (ближе к центру) -->
+        <button class="hotspot" id="spot-london-fish" onclick="openModal('fishchips')" aria-label="Fish and Chips">
+            <img src="icon_fishchips.png" alt="🐟" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+            <span class="fallback-emoji">🐟</span>
+        </button>
+
+        <!-- 6. Jerk Chicken — Brixton -->
+        <button class="hotspot" id="spot-brixton-jerk" onclick="openModal('jerk')" aria-label="Jerk Chicken">
+            <img src="icon_jerk.png" alt="🍗" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+            <span class="fallback-emoji">🍗</span>
+        </button>
+    </div>
+
+    <div class="legend">
+        <button class="legend-btn" onclick="openModal('pasta')">1. Spaghetti Bolognese</button>
+        <button class="legend-btn" onclick="openModal('chinese')">2. Sweet and Sour Pork</button>
+        <button class="legend-btn" onclick="openModal('tikka')">3. Chicken Tikka Masala</button>
+        <button class="legend-btn" onclick="openModal('kebab')">4. Doner Kebab</button>
+        <button class="legend-btn" onclick="openModal('fishchips')">5. Fish and Chips</button>
+        <button class="legend-btn" onclick="openModal('jerk')">6. Jerk Chicken</button>
+    </div>
+
+    <div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <h2 id="modalTitle">Dish Title</h2>
+                <button class="close-btn" onclick="closeModal()">&times;</button>
+            </div>
+            <img id="modalImage" class="modal-image" src="" alt="">
+            <div class="modal-body">
+                <span class="badge" id="modalBadge">United Kingdom</span>
+                <p class="modal-subtitle" id="modalSubtitle"></p>
+
+                <div class="audio-controls">
+                    <button class="audio-btn primary" onclick="speakStory()">🔊 Listen to the story</button>
+                    <button class="audio-btn" onclick="stopSpeaking()">⏹ Stop</button>
+                </div>
+                <p class="audio-hint">Click 'Listen' to hear the story read aloud.</p>
+
+                <h3>The Story</h3>
+                <p id="modalStory"></p>
+
+                <h3>Quick Recipe</h3>
+                <ol id="modalRecipe"></ol>
+
+                <h3>Did You Know?</h3>
+                <p id="modalFunFact"></p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const dishData = {
+            pasta: {
+                title: "Spaghetti Bolognese (British-Italian Style)",
+                image: "icon_pasta.png",
+                badge: "Italian Influence",
+                subtitle: "Italian migrants brought pasta to Britain. • Glasgow",
+                story: "Italian migrants opened cafes and restaurants across the UK, especially in Scotland, in the late 19th and early 20th centuries. They adapted traditional Italian recipes to local British tastes, creating a unique British-Italian version of Spaghetti Bolognese using local minced beef. Before Italians arrived, British people mostly ate meat pies and potatoes. Italian migrants introduced pasta, which quickly became a beloved everyday family dinner across Britain. Many Italian migrants in Scotland also started selling fish and chips, creating a unique Scottish-Italian food culture.",
+                recipe: [
+                    "Fry minced beef and chopped onions in a pan.",
+                    "Add canned tomatoes and a spoon of tomato paste.",
+                    "Mix well, add salt and pepper, and cook for 15 minutes.",
+                    "Boil spaghetti in salted water until soft.",
+                    "Drain the pasta and mix it with the hot meat sauce.",
+                    "Top with grated cheese and serve!"
+                ],
+                funFact: "British Spaghetti Bolognese is often sweeter than the Italian original, because British cooks add sugar or carrots to the sauce!"
+            },
+            chinese: {
+                title: "Sweet and Sour Pork",
+                image: "icon_pork.png",
+                badge: "Chinese Influence",
+                subtitle: "From Europe's oldest Chinatown. • Liverpool",
+                story: "In the 1950s and 1960s, Chinese migrants opened the first 'takeaways' in Britain. They introduced stir-fries, noodles, and sweet-and-sour sauce. Liverpool has the oldest Chinatown in Europe, created by Chinese sailors in the 19th century. Today, ordering Chinese food on a Friday night is a real British tradition.",
+                recipe: [
+                    "Cut pork into small cubes and fry in oil until golden.",
+                    "Chop onions and bell peppers into pieces.",
+                    "Fry the vegetables in a pan for 3 minutes.",
+                    "Mix vinegar, sugar, and ketchup to make sweet and sour sauce.",
+                    "Add the sauce and fried pork to the vegetables.",
+                    "Cook for 5 minutes and serve with boiled rice."
+                ],
+                funFact: "Liverpool's Chinatown gate is the largest Chinese arch outside of China!"
+            },
+            tikka: {
+                title: "Chicken Tikka Masala",
+                image: "icon_curry.png",
+                badge: "South Asian Influence",
+                subtitle: "Britain's favourite curry, born in the UK. • Birmingham",
+                story: "The biggest change in British food happened in the 1950s and 1960s. After the war, Britain needed workers. Many people from India, Pakistan, and Bangladesh moved to the UK. They opened small restaurants called 'curry houses.' Chicken Tikka Masala is roasted chicken in a creamy tomato sauce. It was invented in Britain by Indian chefs who changed the recipe to suit British tastes. Today it is often called the national British dish.",
+                recipe: [
+                    "Cut chicken into pieces and mix with yogurt, lemon juice, and spices.",
+                    "Leave for 30 minutes, then cook in a hot pan until golden.",
+                    "In another pan, cook chopped onion and garlic.",
+                    "Add tomato sauce, cream, and spices (cumin, paprika, turmeric, garam masala).",
+                    "Add the cooked chicken to the sauce and simmer for 5-10 minutes.",
+                    "Serve hot with rice or naan bread."
+                ],
+                funFact: "There are more Indian restaurants in London than in Mumbai and Delhi combined!"
+            },
+            kebab: {
+                title: "Doner Kebab",
+                image: "icon_kebab.png",
+                badge: "Turkish & Cypriot Influence",
+                subtitle: "Brought by Turkish and Cypriot migrants in the 1960s-70s. • London",
+                story: "Turkish and Cypriot migrants brought Doner Kebab to Britain in the 1960s and 1970s. The word 'doner' comes from Turkish and means 'rotating.' The meat is cooked on a vertical rotating grill and served in flatbread with salad and sauce. Doner Kebab became especially popular as late-night food. Today, there are over 10,000 kebab shops in the UK — more than McDonald's restaurants!",
+                recipe: [
+                    "Mix minced meat with garlic, onion, and spices (cumin, paprika, oregano).",
+                    "Shape the meat into a large cone on a vertical skewer.",
+                    "Cook slowly on a rotating grill for several hours.",
+                    "Slice thin pieces of cooked meat.",
+                    "Wrap in flatbread with lettuce, tomato, onion, and yogurt sauce.",
+                    "Serve hot as a wrap or in pita bread."
+                ],
+                funFact: "There are over 10,000 kebab shops in the UK — more than McDonald's restaurants!"
+            },
+            fishchips: {
+                title: "Fish and Chips",
+                image: "icon_fishchips.png",
+                badge: "Traditional British",
+                subtitle: "A British favourite from the Industrial Revolution. • London",
+                story: "Fish and chips became popular in Britain during the 18th and 19th centuries, during the Industrial Revolution. People moved from villages to big cities to work in factories. They needed cheap and fast food. Interestingly, fried fish was introduced by Jewish immigrants, and chips came from Belgian and French migrants. British people combined these elements. During World War II, it was one of the few foods not rationed.",
+                recipe: [
+                    "Cut potatoes into thick chips, toss with oil and salt, bake at 220°C for 35 minutes.",
+                    "Mix flour, baking powder and cold sparkling water to make a thick batter.",
+                    "Coat fish fillets in batter.",
+                    "Fry the fish in hot oil until golden and crispy.",
+                    "Serve fish on top of chips with lemon wedges and salt."
+                ],
+                funFact: "During World War II, Fish and Chips was not rationed. Winston Churchill called it 'the good companions'!"
+            },
+            jerk: {
+                title: "Jerk Chicken",
+                image: "icon_jerk.png",
+                badge: "Caribbean Influence",
+                subtitle: "Spicy Caribbean flavours from the Windrush Generation. • Brixton, London",
+                story: "In 1948, the ship HMT Empire Windrush brought thousands of people from the Caribbean to Britain. They brought new, colorful food including Jerk Chicken — meat cooked with a spicy dry rub over a fire. The word 'jerk' comes from the Spanish word 'charqui', meaning dried meat. Today, Caribbean street food is very popular in London, especially in areas like Brixton.",
+                recipe: [
+                    "Mix soy sauce, lime juice, garlic, and jerk spices (allspice, thyme, scotch bonnet pepper).",
+                    "Coat chicken pieces in this spicy marinade.",
+                    "Leave in the fridge for at least 2 hours (or overnight).",
+                    "Grill or bake the chicken until dark and golden.",
+                    "Serve hot with rice and peas."
+                ],
+                funFact: "The word 'jerk' comes from the Spanish word 'charqui', meaning dried meat!"
+            }
+        };
+
+        let currentDish = null;
+
+        function openModal(dishId) {
+            currentDish = dishData[dishId];
+            document.getElementById('modalTitle').innerText = currentDish.title;
+            document.getElementById('modalImage').src = currentDish.image;
+            document.getElementById('modalBadge').innerText = currentDish.badge;
+            document.getElementById('modalSubtitle').innerText = currentDish.subtitle;
+            document.getElementById('modalStory').innerText = currentDish.story;
+            document.getElementById('modalFunFact').innerText = currentDish.funFact;
+
+            const recipeList = document.getElementById('modalRecipe');
+            recipeList.innerHTML = '';
+            currentDish.recipe.forEach(step => {
+                const li = document.createElement('li');
+                li.innerText = step;
+                recipeList.appendChild(li);
+            });
+
+            document.getElementById('modalOverlay').style.display = 'flex';
+            stopSpeaking();
+        }
+
+        function closeModal(event) {
+            if (!event || event.target.id === 'modalOverlay' || event.target.classList.contains('close-btn')) {
+                document.getElementById('modalOverlay').style.display = 'none';
+                stopSpeaking();
+            }
+        }
+
+        function speakStory() {
+            if (!currentDish) return;
+            stopSpeaking();
+            const text = `${currentDish.title}. ${currentDish.story} Did you know? ${currentDish.funFact}`;
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'en-GB';
+            utterance.rate = 0.95;
+            window.speechSynthesis.speak(utterance);
+        }
+
+        function stopSpeaking() {
+            if (window.speechSynthesis) {
+                window.speechSynthesis.cancel();
+            }
+        }
+
+        document.addEventListener('keydown', function(event) {
+            if (event.key === 'Escape') {
+                closeModal();
+            }
+        });
+    </script>
+</body>
+</html>
